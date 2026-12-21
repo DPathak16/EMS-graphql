@@ -1,76 +1,42 @@
-const employees = [
-    {
-      id: "1",
-      firstName: "John",
-      lastName: "Doe",
-      age: 30,
-      dateOfJoining: "2023-01-01",
-      title: "Manager",
-      department: "Engineering",
-      employeeType: "FullTime",
-      currentStatus: true,
+import { GraphQLError } from 'graphql';
+import * as employees from './controllers/employee.js';
+
+// Every Employee field is non-null in the schema, so reject null or blank
+// values with a message that names the fields.
+const assertNoEmptyFields = (fields) => {
+  const emptyFields = Object.keys(fields).filter(field => {
+    const value = fields[field];
+    return value === null || (typeof value === 'string' && value.trim() === '');
+  });
+  if (emptyFields.length > 0) {
+    throw new GraphQLError(`These fields cannot be empty: ${emptyFields.join(', ')}`, {
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
+};
+
+export const resolvers = {
+  Query: {
+    getAllEmployees: () => employees.getAllEmployees(),
+    getEmployeeById: (_, { id }) => employees.getEmployeeById(id),
+    getEmployeesByTitle: (_, { title }) => employees.getEmployeesByTitle(title),
+  },
+  Mutation: {
+    updateEmployee: (_, { id, ...changes }) => {
+      // `changes` holds only the arguments the client sent, so fields it
+      // left out keep their current values.
+      assertNoEmptyFields(changes);
+      return employees.updateEmployee(id, changes);
     },
-    {
-      id: "2",
-      firstName: "Jane",
-      lastName: "Smith",
-      age: 25,
-      dateOfJoining: "2022-05-15",
-      title: "Engineer",
-      department: "Engineering",
-      employeeType: "FullTime",
-      currentStatus: true,
+    deleteEmployee: (_, { id }) => employees.deleteEmployee(id),
+    createEmployee: (_, employeeData) => {
+      assertNoEmptyFields(employeeData);
+      return employees.createEmployee(employeeData);
     },
-  ];
-  
-  export const resolvers = {
-    Query: {
-      getAllEmployees: () => employees,
-      getEmployeeById: (_, { id }) => employees.find(employee => employee.id === id),
-      getEmployeesByTitle: (_, { title }) => employees.filter(employee => employee.title.includes(title)),
-    },
-    Mutation: {
-      updateEmployee: (_, { id, firstName, lastName, age, dateOfJoining, title, department, employeeType, currentStatus }) => {
-        const employeeIndex = employees.findIndex(employee => employee.id === id);
-        if (employeeIndex === -1) {
-          throw new Error("Employee not found");
-        }
-        employees[employeeIndex] = {
-          ...employees[employeeIndex],
-          firstName,
-          lastName,
-          age,
-          dateOfJoining,
-          title,
-          department,
-          employeeType,
-          currentStatus,
-        };
-        return employees[employeeIndex];
-      },
-      deleteEmployee: (_, { id }) => {
-        const employeeIndex = employees.findIndex(employee => employee.id === id);
-        if (employeeIndex === -1) {
-          throw new Error("Employee not found");
-        }
-        employees.splice(employeeIndex, 1);
-        return "Employee deleted successfully";
-      },
-      createEmployee: (_, { firstName, lastName, age, dateOfJoining, title, department, employeeType, currentStatus }) => {
-        const newEmployee = {
-          id: String(employees.length + 1),
-          firstName,
-          lastName,
-          age,
-          dateOfJoining,
-          title,
-          department,
-          employeeType,
-          currentStatus,
-        };
-        employees.push(newEmployee);
-        return newEmployee;
-      },
-    },
-  };
-  
+  },
+  Employee: {
+    id: (employee) => employee._id.toString(),
+    // Stored as a Date; the API and the frontend's date inputs use YYYY-MM-DD.
+    dateOfJoining: (employee) => employee.dateOfJoining.toISOString().slice(0, 10),
+  },
+};
